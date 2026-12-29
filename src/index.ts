@@ -73,6 +73,65 @@ function createServer() {
       };
     }
   );
+
+  server.registerTool(
+    "update_webhook",
+    {
+      description: "Update an existing fictional webhook.",
+      inputSchema: z.object({
+        id: z.string().min(1),
+        url: z.string().url().optional(),
+        events: z.array(z.string().min(1)).min(1).optional(),
+        enabled: z.boolean().optional()
+      }).refine(
+        (data) =>
+          data.url !== undefined ||
+          data.events !== undefined ||
+          data.enabled !== undefined,
+        {
+          message: "Provide at least one field to update."
+        }
+      )
+    },
+    async ({ id, url, events, enabled }) => {
+      const webhook = mockWebhooks.find(
+        (item) => item.id === id
+      );
+
+      if (!webhook) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Webhook with ID ${id} not found.`
+            }
+          ]
+        };
+      }
+
+      if (url !== undefined) {
+        webhook.url = url;
+      }
+
+      if (events !== undefined) {
+        webhook.events = events;
+      }
+
+      if (enabled !== undefined) {
+        webhook.enabled = enabled;
+      }
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(webhook, null, 2)
+          }
+        ]
+      };
+    }
+  );
+
   
   return server;
 }
