@@ -170,6 +170,47 @@ server.registerTool(
     };
   }
 );
+
+server.registerTool(
+  "rotate_webhook_secret",
+  {
+    description: "Replace the fictional secret of an existing webhook.",
+    inputSchema: z.object({
+      id: z.string().min(1)
+    })
+  },
+  async ({ id }) => {
+    const webhook = mockWebhooks.find(
+      (webhook) => webhook.id === id
+    );
+
+    if (!webhook) {
+      throw new Error(`Webhook with ID ${id} not found.`);
+    }
+
+    const newSecret = `mock_secret_${Date.now()}`;
+
+    webhook.secret = newSecret;
+
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify(
+            {
+              message: "Webhook secret rotated successfully.",
+              id: webhook.id,
+              secret: webhook.secret
+            },
+            null,
+            2
+          )
+        }
+      ]
+    };
+  }
+);
+
   
   return server;
 }
