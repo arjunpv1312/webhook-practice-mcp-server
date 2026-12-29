@@ -43,6 +43,38 @@ function createServer() {
     })
   );
 
+  server.registerTool(
+    "create_webhook",
+    {
+      description: "Create a fictional webhook endpoint in local mock data.",
+      inputSchema: z.object({
+        url: z.string().url(),
+        events: z.array(z.string().min(1)).min(1)
+      })
+    },
+    async ({ url, events }) => {
+      const newWebhook = {
+        id: `wh_mock_${Date.now()}`,
+        url,
+        events,
+        enabled: true,
+        status: "healthy"
+      };
+
+      mockWebhooks.push(newWebhook);
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(newWebhook, null, 2)
+          }
+        ]
+      };
+    }
+  );
+
+
   return server;
 }
 
