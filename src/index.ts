@@ -10,14 +10,16 @@ const mockWebhooks = [
     url: "https://example.com/webhook-one",
     events: ["run.completed", "run.failed"],
     enabled: true,
-    status: "healthy"
+    status: "healthy",
+    secret: "mock_secret_001"
   },
   {
     id: "wh_mock_002",
     url: "https://example.com/webhook-two",
     events: ["workspace.updated"],
     enabled: false,
-    status: "disabled"
+    status: "disabled",
+    secret: "mock_secret_002"
   }
 ];
 
@@ -168,7 +170,6 @@ server.registerTool(
     };
   }
 );
-
   
   return server;
 }
