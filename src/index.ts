@@ -132,6 +132,43 @@ function createServer() {
     }
   );
 
+server.registerTool(
+  "delete_webhook",
+  {
+    description: "Delete a fictional webhook using its ID.",
+    inputSchema: z.object({
+      id: z.string().min(1)
+    })
+  },
+  async ({ id }) => {
+    const webhookIndex = mockWebhooks.findIndex(
+      (webhook) => webhook.id === id
+    );
+
+    if (webhookIndex === -1) {
+      throw new Error(`Webhook with ID ${id} not found.`);
+    }
+
+    const deletedWebhook = mockWebhooks.splice(webhookIndex, 1)[0];
+
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify(
+            {
+              message: "Webhook deleted successfully.",
+              deletedWebhook
+            },
+            null,
+            2
+          )
+        }
+      ]
+    };
+  }
+);
+
   
   return server;
 }
