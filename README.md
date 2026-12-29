@@ -1,30 +1,41 @@
 # Webhook Practice MCP Server
 
-A local TypeScript MCP server for learning and experimenting with webhook tools.
-The project uses fictional in-memory webhook data and is intended to grow over time.
+A local TypeScript Model Context Protocol (MCP) server for practicing webhook tools.
+It uses fictional, in-memory data and is being developed iteratively toward a more complete webhook workflow.
 
-## Current Status
+## Project Status
 
-This project is actively under development. It currently provides a stdio-based MCP server with a small set of mock tools.
+**In active development**
 
-## Available Tools
+The server currently runs over stdio and provides basic create, read, update, and delete operations for mock webhooks.
+All data is reset whenever the server process restarts.
+
+## Current Features
 
 ### `list_webhooks`
 
-Returns the current fictional webhook endpoints.
+Lists all fictional webhook endpoints currently stored in memory.
 
-The result includes each webhook's ID, URL, event list, enabled state, and status.
+Each webhook contains:
+
+- `id`
+- `url`
+- `events`
+- `enabled`
+- `status`
 
 ### `create_webhook`
 
-Creates a fictional webhook endpoint and adds it to the local in-memory mock data.
+Creates a new fictional webhook and adds it to the local mock data.
 
-Input:
+**Input**
 
-- `url`: a valid webhook URL
-- `events`: a non-empty array of event names
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `url` | string | Yes | A valid webhook URL |
+| `events` | string[] | Yes | A non-empty list of event names |
 
-Example:
+**Example**
 
 ```json
 {
@@ -33,13 +44,67 @@ Example:
 }
 ```
 
-## Technology
+New webhooks receive a generated mock ID, are enabled by default, and start with a `healthy` status.
+
+### `update_webhook`
+
+Updates an existing webhook by ID.
+
+**Input**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | string | Yes | ID of the webhook to update |
+| `url` | string | No | A new valid webhook URL |
+| `events` | string[] | No | A new non-empty list of event names |
+| `enabled` | boolean | No | Enables or disables the webhook |
+
+At least one of `url`, `events`, or `enabled` must be provided.
+
+**Example**
+
+```json
+{
+  "id": "wh_mock_001",
+  "enabled": false,
+  "events": ["run.completed"]
+}
+```
+
+If the ID does not exist, the tool returns a text response stating that the webhook was not found.
+
+### `delete_webhook`
+
+Deletes a fictional webhook by ID and returns the deleted webhook information.
+
+**Input**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | string | Yes | ID of the webhook to delete |
+
+**Example**
+
+```json
+{
+  "id": "wh_mock_002"
+}
+```
+
+If the ID does not exist, the tool reports an error.
+
+## Technology Stack
 
 - TypeScript
 - Node.js
 - MCP Server SDK
-- Zod
-- `tsx`
+- Zod schema validation
+- `tsx` development runner
+
+## Requirements
+
+- Node.js
+- npm
 
 ## Getting Started
 
@@ -49,35 +114,61 @@ Install dependencies:
 npm install
 ```
 
-Start the MCP server over stdio:
+Start the MCP server:
 
 ```powershell
 npm start
 ```
 
+The server communicates over stdio. A compatible MCP client or development tool is required to discover and invoke the registered tools.
+
+## Available Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm start` | Starts `src/index.ts` with `tsx` |
+| `npm test` | Runs tests through Node's test runner with `tsx` loaded |
+
 ## Project Structure
 
 ```text
-src/
-  index.ts  # MCP server setup, mock data, and tool definitions
+.
+├── src/
+│   └── index.ts
+├── package.json
+├── tsconfig.json
+└── README.md
 ```
 
 ## Development Notes
 
-- This server uses mock data only.
-- Webhook changes exist only in memory while the server process is running.
-- URLs and events are not sent to external services.
-- Package dependencies should remain unchanged unless a new feature requires them.
+- All webhook data is local and fictional.
+- Webhook changes exist only while the server process is running.
+- URLs and events are never sent to external services.
+- The project intentionally uses mock operations while new functionality is developed.
+- Package dependencies should only be changed when a feature requires them.
 
-## Future Plans
+## Planned Improvements
 
-Planned updates may include:
+This project is a work in progress. Future updates may include:
 
-- Additional webhook tools
-- Filtering and searching webhooks
-- Updating and deleting webhooks
+- Webhook filtering and search
+- Pagination for larger webhook lists
+- Consistent structured error responses
 - Persistent storage
-- Better validation and error handling
-- Tests and example MCP client usage
+- Delivery history and retry behavior
+- Input and action tests
+- Example MCP client configurations
+- Authentication or secret-management examples
+- Real webhook endpoint integrations where appropriate
 
-This README will be updated as the project develops.
+## Contributing
+
+This repository is an ongoing learning project. When contributing or extending it:
+
+- Keep mock behavior local and fictional.
+- Preserve the existing MCP server architecture.
+- Add or update documentation for every new tool.
+- Keep package changes intentional and well tested.
+
+This README will continue to be updated as the project grows.
