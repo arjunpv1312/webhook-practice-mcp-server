@@ -308,6 +308,78 @@ function createServer() {
     }
   );
 
+  // 8. Redeliver a webhook event
+  server.registerTool(
+    "redeliver",
+    {
+      description: "Simulate another delivery attempt using an existing delivery ID.",
+      inputSchema: z.object({
+        deliveryId: z.string().min(1)
+      })
+    },
+    async ({ deliveryId }) => {
+      const originalDelivery = mockDeliveries.find(
+        (delivery) => delivery.id === deliveryId
+      );
+
+      if (!originalDelivery) {
+        throw new Error(
+          `Delivery with ID ${deliveryId} not found.`
+        );
+      }
+
+      const webhook = mockWebhooks.find(
+        (item) => item.id === originalDelivery.webhookId
+      );
+
+      if (!webhook) {
+        throw new Error(
+          `Webhook with ID ${originalDelivery.webhookId} not found.`
+        );
+      }
+
+      if (!webhook.enabled) {
+        throw new Error(
+          `Webhook with ID ${webhook.id} is disabled.`
+        );
+      }
+
+      if (!webhook.events.includes(originalDelivery.event)) {
+        throw new Error(
+          `Webhook is not subscribed to event: ${originalDelivery.event}`
+        );
+      }
+
+      const newDelivery: Delivery = {
+        id: `delivery_${Date.now()}`,
+        webhookId: webhook.id,
+        event: originalDelivery.event,
+        status: "success",
+        message: "Redelivery successful (simulated).",
+        createdAt: new Date().toISOString()
+      };
+
+      mockDeliveries.push(newDelivery);
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                message: "Webhook redelivered successfully (simulated).",
+                originalDeliveryId: originalDelivery.id,
+                newDelivery
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+  );
+
   return server;
 }
 
