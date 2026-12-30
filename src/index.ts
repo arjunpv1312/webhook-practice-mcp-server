@@ -23,6 +23,11 @@ const mockWebhooks = [
   }
 ];
 
+function toPublicWebhook(webhook: (typeof mockWebhooks)[number]) {
+  const { secret: _secret, ...publicWebhook } = webhook;
+  return publicWebhook;
+}
+
 type Delivery = {
   id: string;
   webhookId: string;
@@ -52,7 +57,7 @@ function createServer() {
       content: [
         {
           type: "text",
-          text: JSON.stringify(mockWebhooks, null, 2)
+          text: JSON.stringify(mockWebhooks.map(toPublicWebhook), null, 2)
         }
       ]
     })
@@ -84,7 +89,7 @@ function createServer() {
         content: [
           {
             type: "text",
-            text: JSON.stringify(newWebhook, null, 2)
+            text: JSON.stringify(toPublicWebhook(newWebhook), null, 2)
           }
         ]
       };
@@ -137,7 +142,7 @@ function createServer() {
         content: [
           {
             type: "text",
-            text: JSON.stringify(webhook, null, 2)
+            text: JSON.stringify(toPublicWebhook(webhook), null, 2)
           }
         ]
       };
@@ -171,7 +176,7 @@ function createServer() {
             text: JSON.stringify(
               {
                 message: "Webhook deleted successfully.",
-                deletedWebhook
+                deletedWebhook: toPublicWebhook(deletedWebhook)
               },
               null,
               2
