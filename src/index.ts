@@ -22,7 +22,16 @@ const mockWebhooks = [
     secret: "mock_secret_002"
   }
 ];
+type Delivery = {
+  id: string;
+  webhookId: string;
+  event: string;
+  status: "success";
+  message: string;
+  createdAt: string;
+};
 
+const mockDeliveries: Delivery[] = [];
 function createServer() {
   const server = new McpServer({
     name: "webhook-practice-server",
