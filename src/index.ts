@@ -1,4 +1,5 @@
 
+import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import * as z from "zod/v4";
@@ -75,7 +76,7 @@ function createServer() {
     },
     async ({ url, events }) => {
       const newWebhook = {
-        id: `wh_mock_${Date.now()}`,
+        id: `wh_mock_${randomUUID()}`,
         url,
         events,
         enabled: true,
@@ -258,7 +259,7 @@ function createServer() {
       }
 
       const delivery: Delivery = {
-        id: `delivery_${Date.now()}`,
+        id: `delivery_${randomUUID()}`,
         webhookId: webhook.id,
         event,
         status: "success",
@@ -356,7 +357,7 @@ function createServer() {
       }
 
       const newDelivery: Delivery = {
-        id: `delivery_${Date.now()}`,
+        id: `delivery_${randomUUID()}`,
         webhookId: webhook.id,
         event: originalDelivery.event,
         status: "success",
