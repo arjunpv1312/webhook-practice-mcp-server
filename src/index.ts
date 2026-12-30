@@ -23,6 +23,8 @@ const mockWebhooks = [
   }
 ];
 
+
+
 type Delivery = {
   id: string;
   webhookId: string;
@@ -38,7 +40,6 @@ function createServer() {
     name: "webhook-practice-server",
     version: "1.0.0"
   });
-
   server.registerTool(
     "list_webhooks",
     {
