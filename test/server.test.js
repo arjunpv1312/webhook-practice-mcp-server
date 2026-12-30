@@ -179,6 +179,20 @@ test("webhook tools validate inputs and keep bounded, secret-safe state", async 
     assert.match(second.id, /^wh_mock_/);
     assert.notEqual(first.id, second.id);
     assert.ok(!("secret" in first));
+    assert.ok(!("secret" in second));
+
+    const firstInitialRotation = parseToolResult(
+      await client.callTool("rotate_webhook_secret", { id: first.id })
+    );
+    const secondInitialRotation = parseToolResult(
+      await client.callTool("rotate_webhook_secret", { id: second.id })
+    );
+    assert.equal(typeof firstInitialRotation.secret, "string");
+    assert.equal(typeof secondInitialRotation.secret, "string");
+    assert.notEqual(
+      firstInitialRotation.secret,
+      secondInitialRotation.secret
+    );
 
     const disabled = parseToolResult(
       await client.callTool("update_webhook", {
@@ -205,6 +219,7 @@ test("webhook tools validate inputs and keep bounded, secret-safe state", async 
       await client.callTool("rotate_webhook_secret", { id: first.id })
     );
     assert.equal(typeof rotated.secret, "string");
+    assert.notEqual(rotated.secret, firstInitialRotation.secret);
 
     await assertToolError(client, "send_test_event", {
       id: first.id,

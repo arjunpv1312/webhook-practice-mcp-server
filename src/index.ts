@@ -104,7 +104,7 @@ function createServer() {
         events,
         enabled: true,
         status: "healthy",
-        secret: `mock_secret_${Date.now()}`
+        secret: `mock_secret_${randomUUID()}`
       };
 
       mockWebhooks.push(newWebhook);
@@ -229,7 +229,7 @@ function createServer() {
         throw new Error(`Webhook with ID ${id} not found.`);
       }
 
-      const newSecret = `mock_secret_${Date.now()}`;
+      const newSecret = `mock_secret_${randomUUID()}`;
 
       webhook.secret = newSecret;
 
