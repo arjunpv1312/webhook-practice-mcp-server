@@ -211,6 +211,55 @@ server.registerTool(
   }
 );
 
+server.registerTool(
+  "send_test_event",
+  {
+    description: "Simulate sending a test event to a fictional webhook.",
+    inputSchema: z.object({
+      id: z.string().min(1),
+      event: z.string().min(1)
+    })
+  },
+  async ({ id, event }) => {
+    const webhook = mockWebhooks.find(
+      (webhook) => webhook.id === id
+    );
+
+    if (!webhook) {
+      throw new Error(`Webhook with ID ${id} not found.`);
+    }
+
+    if (!webhook.enabled) {
+      throw new Error(`Webhook with ID ${id} is disabled.`);
+    }
+
+    if (!webhook.events.includes(event)) {
+      throw new Error(
+        `Webhook is not subscribed to event: ${event}`
+      );
+    }
+
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify(
+            {
+              message: "Test event delivered successfully (simulated).",
+              webhookId: webhook.id,
+              event,
+              status: "success",
+              simulated: true
+            },
+            null,
+            2
+          )
+        }
+      ]
+    };
+  }
+);
+
   
   return server;
 }
