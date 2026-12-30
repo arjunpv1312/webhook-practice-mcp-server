@@ -158,6 +158,10 @@ test("webhook tools validate inputs and keep bounded, secret-safe state", async 
       events: Array.from({ length: 51 }, (_, index) => `event.${index}`)
     });
     await assertToolError(client, "delete_webhook", { id: "   " });
+    await assertToolError(client, "update_webhook", {
+      id: "x".repeat(65),
+      enabled: false
+    });
 
     const first = parseToolResult(
       await client.callTool("create_webhook", {
@@ -237,6 +241,7 @@ test("webhook tools validate inputs and keep bounded, secret-safe state", async 
     const currentWebhooks = parseToolResult(
       await client.callTool("list_webhooks")
     );
+    assert.ok(!currentWebhooks.some((webhook) => webhook.id === second.id));
     const additionalWebhookCount = 100 - currentWebhooks.length;
     const additionalWebhooks = await Promise.all(
       Array.from({ length: additionalWebhookCount }, (_, index) =>
