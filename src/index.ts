@@ -281,6 +281,33 @@ function createServer() {
     }
   );
 
+  // 7. List webhook deliveries
+  server.registerTool(
+    "list_deliveries",
+    {
+      description: "List fictional webhook delivery history.",
+      inputSchema: z.object({
+        webhookId: z.string().min(1).optional()
+      })
+    },
+    async ({ webhookId }) => {
+      const deliveries = webhookId
+        ? mockDeliveries.filter(
+            (delivery) => delivery.webhookId === webhookId
+          )
+        : mockDeliveries;
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(deliveries, null, 2)
+          }
+        ]
+      };
+    }
+  );
+
   return server;
 }
 
