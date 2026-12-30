@@ -4,6 +4,18 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import * as z from "zod/v4";
 
+const MAX_WEBHOOKS = 100;
+const MAX_DELIVERIES = 1_000;
+const MAX_URL_LENGTH = 2_048;
+const MAX_EVENT_NAME_LENGTH = 128;
+const MAX_EVENTS_PER_WEBHOOK = 50;
+const MAX_ID_LENGTH = 64;
+
+const webhookIdSchema = z.string().trim().min(1).max(MAX_ID_LENGTH);
+const webhookUrlSchema = z.string().url().max(MAX_URL_LENGTH);
+const eventNameSchema = z.string().trim().min(1).max(MAX_EVENT_NAME_LENGTH);
+const eventsSchema = z.array(eventNameSchema).min(1).max(MAX_EVENTS_PER_WEBHOOK);
+
 // Fictional data for local practice only.
 const mockWebhooks = [
   {
@@ -41,6 +53,13 @@ type Delivery = {
 // Stores fictional delivery history.
 const mockDeliveries: Delivery[] = [];
 
+function storeDelivery(delivery: Delivery) {
+  mockDeliveries.push(delivery);
+  if (mockDeliveries.length > MAX_DELIVERIES) {
+    mockDeliveries.shift();
+  }
+}
+
 function createServer() {
   const server = new McpServer({
     name: "webhook-practice-server",
@@ -70,11 +89,15 @@ function createServer() {
     {
       description: "Create a fictional webhook endpoint in local mock data.",
       inputSchema: z.object({
-        url: z.string().url(),
-        events: z.array(z.string().min(1)).min(1)
+        url: webhookUrlSchema,
+        events: eventsSchema
       })
     },
     async ({ url, events }) => {
+      if (mockWebhooks.length >= MAX_WEBHOOKS) {
+        throw new Error(`Maximum of ${MAX_WEBHOOKS} mock webhooks reached.`);
+      }
+
       const newWebhook = {
         id: `wh_mock_${randomUUID()}`,
         url,
@@ -103,9 +126,9 @@ function createServer() {
     {
       description: "Update an existing fictional webhook.",
       inputSchema: z.object({
-        id: z.string().min(1),
-        url: z.string().url().optional(),
-        events: z.array(z.string().min(1)).min(1).optional(),
+        id: webhookIdSchema,
+        url: webhookUrlSchema.optional(),
+        events: eventsSchema.optional(),
         enabled: z.boolean().optional()
       }).refine(
         (data) =>
@@ -156,7 +179,7 @@ function createServer() {
     {
       description: "Delete a fictional webhook using its ID.",
       inputSchema: z.object({
-        id: z.string().min(1)
+        id: webhookIdSchema
       })
     },
     async ({ id }) => {
@@ -194,7 +217,7 @@ function createServer() {
     {
       description: "Replace the fictional secret of an existing webhook.",
       inputSchema: z.object({
-        id: z.string().min(1)
+        id: webhookIdSchema
       })
     },
     async ({ id }) => {
@@ -235,8 +258,8 @@ function createServer() {
     {
       description: "Simulate sending a test event to a fictional webhook.",
       inputSchema: z.object({
-        id: z.string().min(1),
-        event: z.string().min(1)
+        id: webhookIdSchema,
+        event: eventNameSchema
       })
     },
     async ({ id, event }) => {
@@ -267,7 +290,7 @@ function createServer() {
         createdAt: new Date().toISOString()
       };
 
-      mockDeliveries.push(delivery);
+      storeDelivery(delivery);
 
       return {
         content: [
@@ -293,7 +316,7 @@ function createServer() {
     {
       description: "List fictional webhook delivery history.",
       inputSchema: z.object({
-        webhookId: z.string().min(1).optional()
+        webhookId: webhookIdSchema.optional()
       })
     },
     async ({ webhookId }) => {
@@ -320,7 +343,7 @@ function createServer() {
     {
       description: "Simulate another delivery attempt using an existing delivery ID.",
       inputSchema: z.object({
-        deliveryId: z.string().min(1)
+        deliveryId: z.string().trim().min(1).max(MAX_ID_LENGTH)
       })
     },
     async ({ deliveryId }) => {
@@ -365,7 +388,7 @@ function createServer() {
         createdAt: new Date().toISOString()
       };
 
-      mockDeliveries.push(newDelivery);
+      storeDelivery(newDelivery);
 
       return {
         content: [
