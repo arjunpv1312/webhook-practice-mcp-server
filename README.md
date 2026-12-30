@@ -144,6 +144,8 @@ The server communicates over stdio. A compatible MCP client or development tool 
 
 - All webhook data is local and fictional.
 - Webhook changes exist only while the server process is running.
+- Webhook URLs are limited to 2,048 characters; event names are trimmed, non-empty, and limited to 128 characters, with at most 50 events per webhook.
+- The server allows up to 100 webhooks and keeps the newest 1,000 delivery records, removing the oldest record when the history is full.
 - URLs and events are never sent to external services.
 - The project intentionally uses mock operations while new functionality is developed.
 - Package dependencies should only be changed when a feature requires them.
