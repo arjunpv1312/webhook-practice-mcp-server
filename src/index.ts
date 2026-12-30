@@ -23,8 +23,6 @@ const mockWebhooks = [
   }
 ];
 
-
-
 type Delivery = {
   id: string;
   webhookId: string;
@@ -34,12 +32,16 @@ type Delivery = {
   createdAt: string;
 };
 
+// Stores fictional delivery history.
 const mockDeliveries: Delivery[] = [];
+
 function createServer() {
   const server = new McpServer({
     name: "webhook-practice-server",
     version: "1.0.0"
   });
+
+  // 1. List webhooks
   server.registerTool(
     "list_webhooks",
     {
@@ -56,6 +58,7 @@ function createServer() {
     })
   );
 
+  // 2. Create webhook
   server.registerTool(
     "create_webhook",
     {
@@ -71,7 +74,8 @@ function createServer() {
         url,
         events,
         enabled: true,
-        status: "healthy"
+        status: "healthy",
+        secret: `mock_secret_${Date.now()}`
       };
 
       mockWebhooks.push(newWebhook);
@@ -87,6 +91,7 @@ function createServer() {
     }
   );
 
+  // 3. Update webhook
   server.registerTool(
     "update_webhook",
     {
@@ -112,14 +117,7 @@ function createServer() {
       );
 
       if (!webhook) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Webhook with ID ${id} not found.`
-            }
-          ]
-        };
+        throw new Error(`Webhook with ID ${id} not found.`);
       }
 
       if (url !== undefined) {
@@ -132,6 +130,7 @@ function createServer() {
 
       if (enabled !== undefined) {
         webhook.enabled = enabled;
+        webhook.status = enabled ? "healthy" : "disabled";
       }
 
       return {
@@ -145,133 +144,143 @@ function createServer() {
     }
   );
 
-server.registerTool(
-  "delete_webhook",
-  {
-    description: "Delete a fictional webhook using its ID.",
-    inputSchema: z.object({
-      id: z.string().min(1)
-    })
-  },
-  async ({ id }) => {
-    const webhookIndex = mockWebhooks.findIndex(
-      (webhook) => webhook.id === id
-    );
-
-    if (webhookIndex === -1) {
-      throw new Error(`Webhook with ID ${id} not found.`);
-    }
-
-    const deletedWebhook = mockWebhooks.splice(webhookIndex, 1)[0];
-
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              message: "Webhook deleted successfully.",
-              deletedWebhook
-            },
-            null,
-            2
-          )
-        }
-      ]
-    };
-  }
-);
-
-server.registerTool(
-  "rotate_webhook_secret",
-  {
-    description: "Replace the fictional secret of an existing webhook.",
-    inputSchema: z.object({
-      id: z.string().min(1)
-    })
-  },
-  async ({ id }) => {
-    const webhook = mockWebhooks.find(
-      (webhook) => webhook.id === id
-    );
-
-    if (!webhook) {
-      throw new Error(`Webhook with ID ${id} not found.`);
-    }
-
-    const newSecret = `mock_secret_${Date.now()}`;
-
-    webhook.secret = newSecret;
-
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              message: "Webhook secret rotated successfully.",
-              id: webhook.id,
-              secret: webhook.secret
-            },
-            null,
-            2
-          )
-        }
-      ]
-    };
-  }
-);
-
-server.registerTool(
-  "send_test_event",
-  {
-    description: "Simulate sending a test event to a fictional webhook.",
-    inputSchema: z.object({
-      id: z.string().min(1),
-      event: z.string().min(1)
-    })
-  },
-  async ({ id, event }) => {
-    const webhook = mockWebhooks.find(
-      (webhook) => webhook.id === id
-    );
-
-    if (!webhook) {
-      throw new Error(`Webhook with ID ${id} not found.`);
-    }
-
-    if (!webhook.enabled) {
-      throw new Error(`Webhook with ID ${id} is disabled.`);
-    }
-
-    if (!webhook.events.includes(event)) {
-      throw new Error(
-        `Webhook is not subscribed to event: ${event}`
+  // 4. Delete webhook
+  server.registerTool(
+    "delete_webhook",
+    {
+      description: "Delete a fictional webhook using its ID.",
+      inputSchema: z.object({
+        id: z.string().min(1)
+      })
+    },
+    async ({ id }) => {
+      const webhookIndex = mockWebhooks.findIndex(
+        (webhook) => webhook.id === id
       );
+
+      if (webhookIndex === -1) {
+        throw new Error(`Webhook with ID ${id} not found.`);
+      }
+
+      const deletedWebhook = mockWebhooks.splice(webhookIndex, 1)[0];
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                message: "Webhook deleted successfully.",
+                deletedWebhook
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
     }
+  );
 
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              message: "Test event delivered successfully (simulated).",
-              webhookId: webhook.id,
-              event,
-              status: "success",
-              simulated: true
-            },
-            null,
-            2
-          )
-        }
-      ]
-    };
-  }
-);
+  // 5. Rotate webhook secret
+  server.registerTool(
+    "rotate_webhook_secret",
+    {
+      description: "Replace the fictional secret of an existing webhook.",
+      inputSchema: z.object({
+        id: z.string().min(1)
+      })
+    },
+    async ({ id }) => {
+      const webhook = mockWebhooks.find(
+        (webhook) => webhook.id === id
+      );
 
-  
+      if (!webhook) {
+        throw new Error(`Webhook with ID ${id} not found.`);
+      }
+
+      const newSecret = `mock_secret_${Date.now()}`;
+
+      webhook.secret = newSecret;
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                message: "Webhook secret rotated successfully.",
+                id: webhook.id,
+                secret: webhook.secret
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+  );
+
+  // 6. Send test event
+  server.registerTool(
+    "send_test_event",
+    {
+      description: "Simulate sending a test event to a fictional webhook.",
+      inputSchema: z.object({
+        id: z.string().min(1),
+        event: z.string().min(1)
+      })
+    },
+    async ({ id, event }) => {
+      const webhook = mockWebhooks.find(
+        (webhook) => webhook.id === id
+      );
+
+      if (!webhook) {
+        throw new Error(`Webhook with ID ${id} not found.`);
+      }
+
+      if (!webhook.enabled) {
+        throw new Error(`Webhook with ID ${id} is disabled.`);
+      }
+
+      if (!webhook.events.includes(event)) {
+        throw new Error(
+          `Webhook is not subscribed to event: ${event}`
+        );
+      }
+
+      const delivery: Delivery = {
+        id: `delivery_${Date.now()}`,
+        webhookId: webhook.id,
+        event,
+        status: "success",
+        message: "Test event delivered successfully (simulated).",
+        createdAt: new Date().toISOString()
+      };
+
+      mockDeliveries.push(delivery);
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                ...delivery,
+                simulated: true
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+  );
+
   return server;
 }
 
