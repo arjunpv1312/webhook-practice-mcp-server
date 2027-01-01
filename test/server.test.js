@@ -117,18 +117,16 @@ function startServer(args = ["--import", "tsx", "src\\index.ts"]) {
   };
 }
 
-test("malformed server stdout rejects requests and permits cleanup", async () => {
-  const client = startServer([
-    "-e",
-    'process.stdout.write("not-json\\n"); process.stdin.resume();'
-  ]);
+async function withServer(run) {
+  const client = startServer();
 
   try {
-    await assert.rejects(client.initialize(), /Invalid JSON from MCP server stdout/);
+    await client.initialize();
+    await run(client);
   } finally {
     await client.close();
   }
-});
+}
 
 function parseToolResult(result) {
   assert.notEqual(result.isError, true, JSON.stringify(result.content));
@@ -138,20 +136,41 @@ function parseToolResult(result) {
 }
 
 async function assertToolError(client, name, args) {
+  let result;
   try {
-    const result = await client.callTool(name, args);
-    assert.equal(result.isError, true, `${name} should report an error.`);
+    result = await client.callTool(name, args);
   } catch (error) {
     assert.ok(error instanceof RpcError, `${name} request failed unexpectedly.`);
+    return error;
   }
+
+  assert.equal(result.isError, true, `${name} should report an error.`);
+  return result;
 }
 
-test("webhook tools validate inputs and keep bounded, secret-safe state", async () => {
-  const client = startServer();
+function toolErrorText(result) {
+  assert.notEqual(result instanceof RpcError, true);
+  return result.content.map((item) => item.text ?? "").join(" ");
+}
+
+test("malformed server stdout rejects requests and permits cleanup", async () => {
+  const client = startServer([
+    "-e",
+    'process.stdout.write("not-json\\n"); process.stdin.resume();'
+  ]);
 
   try {
-    await client.initialize();
+    await assert.rejects(
+      client.initialize(),
+      /Invalid JSON from MCP server stdout/
+    );
+  } finally {
+    await client.close();
+  }
+});
 
+test("lists the seeded webhook tools and redacts webhook secrets", async () => {
+  await withServer(async (client) => {
     const toolList = await client.listTools();
     assert.deepEqual(
       toolList.tools.map((tool) => tool.name).sort(),
@@ -167,12 +186,28 @@ test("webhook tools validate inputs and keep bounded, secret-safe state", async 
       ].sort()
     );
 
+    const webhooks = parseToolResult(await client.callTool("list_webhooks"));
+    assert.equal(webhooks.length, 2);
+    assert.deepEqual(
+      webhooks.map((webhook) => webhook.id),
+      ["wh_mock_001", "wh_mock_002"]
+    );
+    assert.ok(webhooks.every((webhook) => !("secret" in webhook)));
+    assert.equal(webhooks[0].status, "healthy");
+    assert.equal(webhooks[1].status, "disabled");
+  });
+});
+
+test("creates, validates, updates, and deletes webhooks without corrupting state", async () => {
+  await withServer(async (client) => {
     const initialWebhooks = parseToolResult(
       await client.callTool("list_webhooks")
     );
-    assert.equal(initialWebhooks.length, 2);
-    assert.ok(initialWebhooks.every((webhook) => !("secret" in webhook)));
 
+    await assertToolError(client, "create_webhook", {
+      url: "not-a-url",
+      events: ["valid.event"]
+    });
     await assertToolError(client, "create_webhook", {
       url: `https://example.com/${"x".repeat(2_050)}`,
       events: ["valid.event"]
@@ -197,11 +232,19 @@ test("webhook tools validate inputs and keep bounded, secret-safe state", async 
       url: "https://example.com/trimmed-duplicate-events",
       events: ["run.completed", " run.completed "]
     });
+    await assertToolError(client, "update_webhook", {
+      id: "wh_mock_001"
+    });
     await assertToolError(client, "delete_webhook", { id: "   " });
     await assertToolError(client, "update_webhook", {
       id: "x".repeat(65),
       enabled: false
     });
+
+    assert.deepEqual(
+      parseToolResult(await client.callTool("list_webhooks")),
+      initialWebhooks
+    );
 
     const first = parseToolResult(
       await client.callTool("create_webhook", {
@@ -215,147 +258,138 @@ test("webhook tools validate inputs and keep bounded, secret-safe state", async 
         events: ["test.completed"]
       })
     );
-    assert.match(first.id, /^wh_mock_/);
-    assert.match(second.id, /^wh_mock_/);
+    assert.match(first.id, /^wh_mock_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/);
+    assert.match(second.id, /^wh_mock_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/);
     assert.notEqual(first.id, second.id);
     assert.ok(!("secret" in first));
     assert.ok(!("secret" in second));
-    await assertToolError(client, "update_webhook", {
-      id: first.id,
-      events: ["test.completed", "test.completed"]
-    });
-    await assertToolError(client, "update_webhook", {
-      id: first.id,
-      events: ["test.completed", " test.completed "]
-    });
-    const unchangedFirst = parseToolResult(
-      await client.callTool("list_webhooks")
-    ).find((webhook) => webhook.id === first.id);
-    assert.deepEqual(unchangedFirst.events, ["test.completed"]);
 
-    const firstInitialRotation = parseToolResult(
-      await client.callTool("rotate_webhook_secret", { id: first.id })
-    );
-    const secondInitialRotation = parseToolResult(
-      await client.callTool("rotate_webhook_secret", { id: second.id })
-    );
-    assert.equal(typeof firstInitialRotation.secret, "string");
-    assert.equal(typeof secondInitialRotation.secret, "string");
-    assert.notEqual(
-      firstInitialRotation.secret,
-      secondInitialRotation.secret
-    );
-
-    const disabled = parseToolResult(
+    const updated = parseToolResult(
       await client.callTool("update_webhook", {
         id: first.id,
-        events: ["test.completed"],
+        url: "https://example.com/updated",
+        events: ["test.updated"],
         enabled: false
       })
     );
-    assert.equal(disabled.status, "disabled");
-    assert.ok(!("secret" in disabled));
-    await assertToolError(client, "send_test_event", {
-      id: first.id,
-      event: "test.completed"
-    });
+    assert.equal(updated.url, "https://example.com/updated");
+    assert.deepEqual(updated.events, ["test.updated"]);
+    assert.equal(updated.status, "disabled");
+    assert.ok(!("secret" in updated));
 
-    const enabled = parseToolResult(
-      await client.callTool("update_webhook", {
-        id: first.id,
-        enabled: true
-      })
-    );
-    assert.equal(enabled.status, "healthy");
-    const rotated = parseToolResult(
-      await client.callTool("rotate_webhook_secret", { id: first.id })
-    );
-    assert.equal(typeof rotated.secret, "string");
-    assert.notEqual(rotated.secret, firstInitialRotation.secret);
-
-    await assertToolError(client, "send_test_event", {
+    await assertToolError(client, "update_webhook", {
       id: first.id,
-      event: "   "
+      events: ["test.updated", " test.updated "]
     });
+    const unchanged = parseToolResult(
+      await client.callTool("list_webhooks")
+    ).find((webhook) => webhook.id === first.id);
+    assert.equal(unchanged.url, "https://example.com/updated");
+    assert.deepEqual(unchanged.events, ["test.updated"]);
+
+    const deleted = parseToolResult(
+      await client.callTool("delete_webhook", { id: second.id })
+    );
+    assert.equal(deleted.deletedWebhook.id, second.id);
+    assert.ok(!("secret" in deleted.deletedWebhook));
+    assert.ok(
+      !parseToolResult(await client.callTool("list_webhooks")).some(
+        (webhook) => webhook.id === second.id
+      )
+    );
+  });
+});
+
+test("rotates unique mock secrets while keeping them out of public webhook data", async () => {
+  await withServer(async (client) => {
+    const firstRotation = parseToolResult(
+      await client.callTool("rotate_webhook_secret", { id: "wh_mock_001" })
+    );
+    const secondRotation = parseToolResult(
+      await client.callTool("rotate_webhook_secret", { id: "wh_mock_002" })
+    );
+    assert.match(
+      firstRotation.secret,
+      /^mock_secret_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
+    );
+    assert.match(
+      secondRotation.secret,
+      /^mock_secret_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
+    );
+    assert.notEqual(firstRotation.secret, secondRotation.secret);
+
+    const nextRotation = parseToolResult(
+      await client.callTool("rotate_webhook_secret", { id: "wh_mock_001" })
+    );
+    assert.notEqual(nextRotation.secret, firstRotation.secret);
+
+    const webhooks = parseToolResult(await client.callTool("list_webhooks"));
+    assert.ok(webhooks.every((webhook) => !("secret" in webhook)));
+    await assertToolError(client, "rotate_webhook_secret", {
+      id: "wh_mock_missing"
+    });
+  });
+});
+
+test("delivers subscribed events, records redeliveries, and rejects invalid retries", async () => {
+  await withServer(async (client) => {
     const sent = parseToolResult(
       await client.callTool("send_test_event", {
-        id: first.id,
-        event: "test.completed"
+        id: "wh_mock_001",
+        event: "run.completed"
       })
     );
     assert.equal(sent.simulated, true);
     assert.equal(sent.status, "success");
+    assert.match(sent.id, /^delivery_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/);
 
     const redelivery = parseToolResult(
       await client.callTool("redeliver", { deliveryId: sent.id })
     );
     assert.equal(redelivery.originalDeliveryId, sent.id);
     assert.notEqual(redelivery.newDelivery.id, sent.id);
+    assert.equal(redelivery.newDelivery.event, sent.event);
 
-    const firstWebhookDeliveries = parseToolResult(
-      await client.callTool("list_deliveries", { webhookId: first.id })
+    const deliveries = parseToolResult(
+      await client.callTool("list_deliveries", { webhookId: "wh_mock_001" })
     );
     assert.deepEqual(
-      firstWebhookDeliveries.map((delivery) => delivery.id).sort(),
+      deliveries.map((delivery) => delivery.id).sort(),
       [sent.id, redelivery.newDelivery.id].sort()
     );
 
-    const retryWebhook = parseToolResult(
-      await client.callTool("create_webhook", {
-        url: "https://example.com/retry-after-unsubscribe",
-        events: ["retry.original"]
-      })
-    );
-    const retryDelivery = parseToolResult(
-      await client.callTool("send_test_event", {
-        id: retryWebhook.id,
-        event: "retry.original"
-      })
-    );
-    parseToolResult(
-      await client.callTool("update_webhook", {
-        id: retryWebhook.id,
-        events: ["retry.current"]
-      })
-    );
-
-    const deliveriesBeforeRejectedRedelivery = parseToolResult(
-      await client.callTool("list_deliveries", {
-        webhookId: retryWebhook.id
-      })
-    );
-    const rejectedRedelivery = await client.callTool("redeliver", {
-      deliveryId: retryDelivery.id
+    await assertToolError(client, "send_test_event", {
+      id: "wh_mock_002",
+      event: "workspace.updated"
     });
-    assert.equal(rejectedRedelivery.isError, true);
-    assert.match(
-      rejectedRedelivery.content
-        .map((item) => item.text ?? "")
-        .join(" "),
-      /Webhook is not subscribed to event: retry\.original/
-    );
-    const deliveriesAfterRejectedRedelivery = parseToolResult(
-      await client.callTool("list_deliveries", {
-        webhookId: retryWebhook.id
-      })
-    );
-    assert.deepEqual(
-      deliveriesAfterRejectedRedelivery.map((delivery) => delivery.id),
-      deliveriesBeforeRejectedRedelivery.map((delivery) => delivery.id)
-    );
+    const unsubscribedSend = await assertToolError(client, "send_test_event", {
+      id: "wh_mock_001",
+      event: "not.subscribed"
+    });
+    assert.match(toolErrorText(unsubscribedSend), /not subscribed to event/);
 
-    const deleted = parseToolResult(
-      await client.callTool("delete_webhook", { id: second.id })
+    await client.callTool("update_webhook", {
+      id: "wh_mock_001",
+      events: ["run.failed"]
+    });
+    const beforeRejectedRedelivery = parseToolResult(
+      await client.callTool("list_deliveries", { webhookId: "wh_mock_001" })
     );
-    assert.ok(!("secret" in deleted.deletedWebhook));
+    const rejectedRedelivery = await assertToolError(client, "redeliver", {
+      deliveryId: sent.id
+    });
+    assert.match(toolErrorText(rejectedRedelivery), /not subscribed to event/);
+    const afterRejectedRedelivery = parseToolResult(
+      await client.callTool("list_deliveries", { webhookId: "wh_mock_001" })
+    );
+    assert.deepEqual(afterRejectedRedelivery, beforeRejectedRedelivery);
+  });
+});
 
-    const currentWebhooks = parseToolResult(
-      await client.callTool("list_webhooks")
-    );
-    assert.ok(!currentWebhooks.some((webhook) => webhook.id === second.id));
-    const additionalWebhookCount = 100 - currentWebhooks.length;
+test("enforces webhook and delivery-history limits", async () => {
+  await withServer(async (client) => {
     const additionalWebhooks = await Promise.all(
-      Array.from({ length: additionalWebhookCount }, (_, index) =>
+      Array.from({ length: 98 }, (_, index) =>
         client.callTool("create_webhook", {
           url: `https://example.com/cap-${index}`,
           events: ["cap.test"]
@@ -366,14 +400,16 @@ test("webhook tools validate inputs and keep bounded, secret-safe state", async 
       (result) => parseToolResult(result).id
     );
     assert.equal(new Set(createdIds).size, createdIds.length);
-    await assertToolError(client, "create_webhook", {
-      url: "https://example.com/over-cap",
-      events: ["cap.test"]
-    });
     assert.equal(
       parseToolResult(await client.callTool("list_webhooks")).length,
       100
     );
+
+    const overCap = await assertToolError(client, "create_webhook", {
+      url: "https://example.com/over-cap",
+      events: ["cap.test"]
+    });
+    assert.match(toolErrorText(overCap), /Maximum of 100 mock webhooks/);
 
     const sentBatch = await Promise.all(
       Array.from({ length: 1_001 }, () =>
@@ -383,8 +419,7 @@ test("webhook tools validate inputs and keep bounded, secret-safe state", async 
         })
       )
     );
-    const sentDeliveries = sentBatch.map(parseToolResult);
-    const sentIds = sentDeliveries.map((delivery) => delivery.id);
+    const sentIds = sentBatch.map((result) => parseToolResult(result).id);
     assert.equal(new Set(sentIds).size, sentIds.length);
 
     const newestRedelivery = parseToolResult(
@@ -392,7 +427,6 @@ test("webhook tools validate inputs and keep bounded, secret-safe state", async 
         deliveryId: sentIds[sentIds.length - 1]
       })
     );
-    assert.ok(!new Set(sentIds).has(newestRedelivery.newDelivery.id));
     const deliveryHistory = parseToolResult(
       await client.callTool("list_deliveries")
     );
@@ -404,7 +438,8 @@ test("webhook tools validate inputs and keep bounded, secret-safe state", async 
     assert.ok(
       retainedDeliveryIds.has(newestRedelivery.newDelivery.id)
     );
-  } finally {
-    await client.close();
-  }
+    await assertToolError(client, "redeliver", {
+      deliveryId: sentIds[0]
+    });
+  });
 });

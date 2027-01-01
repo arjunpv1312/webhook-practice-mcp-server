@@ -1,29 +1,27 @@
 # Webhook Practice MCP Server
 
-A local TypeScript Model Context Protocol (MCP) server for practicing webhook-related tools. It uses fictional data stored in memory and communicates over standard input/output (stdio). It does not send real webhook requests or contact external services.
+A TypeScript [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server for practicing webhook-related tools. It runs locally over standard input/output (stdio) and uses fictional, in-memory data. It does not send webhook requests or contact external services.
 
 ## Project Status
 
-This project is in active development as a learning exercise. Webhooks, secrets, and delivery records are mock data. All in-memory changes are lost when the server process stops.
+The eight mock tools and automated stdio integration tests are implemented. This is a local learning project, not a production webhook service. Webhooks, mock secrets, and delivery history exist only in process memory and reset when the server stops.
 
-## Implemented MCP Tools
+## MCP Tools
 
-The server registers eight tools:
-
-| Tool | What it does |
+| Tool | Behavior |
 | --- | --- |
-| `list_webhooks` | Lists all current mock webhooks. Secret values are omitted. |
-| `create_webhook` | Adds a mock webhook with a generated ID, enabled state, and `healthy` status. |
-| `update_webhook` | Updates an existing webhook's URL, events, or enabled state. At least one update field is required. |
-| `delete_webhook` | Deletes a webhook and returns its public fields. Existing delivery history is retained. |
-| `rotate_webhook_secret` | Replaces a webhook's mock secret and returns the new mock secret. |
-| `send_test_event` | Simulates a successful event delivery when the webhook exists, is enabled, and subscribes to the event. No network request is made. |
-| `list_deliveries` | Lists retained mock deliveries, optionally filtered by webhook ID. |
-| `redeliver` | Simulates another successful delivery for an existing delivery, if its webhook still exists, is enabled, and subscribes to that event. |
+| `list_webhooks` | Lists all current webhooks. Secret values are omitted. |
+| `create_webhook` | Creates an enabled, `healthy` webhook with a generated ID and a mock secret. The secret is not included in the response. |
+| `update_webhook` | Updates an existing webhook's URL, subscribed events, and/or enabled state. At least one field besides `id` is required. Enabling sets status to `healthy`; disabling sets it to `disabled`. |
+| `delete_webhook` | Deletes a webhook and returns its public fields without its secret. Its existing delivery history is retained. |
+| `rotate_webhook_secret` | Replaces a webhook's mock secret and returns the new secret. |
+| `send_test_event` | Records a simulated successful delivery if the webhook exists, is enabled, and is subscribed to the event. No network request is made. |
+| `list_deliveries` | Lists retained delivery records, optionally filtered by webhook ID. |
+| `redeliver` | Records a new simulated delivery for an existing delivery if its webhook still exists, is enabled, and remains subscribed to the original event. |
 
-Tool results are returned as text containing JSON, except for tool errors reported by the MCP server.
+Tool results contain JSON text. Invalid input and failed operations are reported as MCP tool errors; for example, a webhook cannot be updated with duplicate events, an event cannot be sent to a disabled or unsubscribed webhook, and an ineligible delivery cannot be redelivered.
 
-### Input examples
+### Example tool inputs
 
 Create a webhook:
 
@@ -34,7 +32,7 @@ Create a webhook:
 }
 ```
 
-Update a webhook (one or more of `url`, `events`, and `enabled` must be supplied along with `id`):
+Update a webhook:
 
 ```json
 {
@@ -43,7 +41,7 @@ Update a webhook (one or more of `url`, `events`, and `enabled` must be supplied
 }
 ```
 
-Send a simulated test event:
+Send a simulated event:
 
 ```json
 {
@@ -52,66 +50,75 @@ Send a simulated test event:
 }
 ```
 
-### Validation and storage limits
+## Validation and Limits
 
-- Webhook URLs must be valid URLs no longer than 2,048 characters.
+- URLs must pass URL validation and be no longer than 2,048 characters.
 - Event names are trimmed, must not be blank, and may be up to 128 characters.
-- A webhook must have 1–50 event names.
-- Webhook IDs and delivery IDs are trimmed, must not be blank, and are limited to 64 characters.
-- The server holds at most 100 webhooks, including the two seeded examples. Creating another webhook at the limit returns a tool error.
-- Delivery history holds at most 1,000 records. When another simulated delivery is added, the oldest record is removed. This applies to test events and redeliveries.
+- Each webhook must have 1–50 unique event names. Duplicate names are rejected after trimming.
+- Webhook IDs and delivery IDs supplied as inputs are trimmed, must not be blank, and are limited to 64 characters.
+- The server holds at most 100 webhooks, including the two seeded examples.
+- Delivery history holds at most 1,000 records. Adding a delivery beyond the limit removes the oldest record. This applies to test deliveries and redeliveries.
 
-Webhook IDs and delivery IDs use UUIDs with the `wh_mock_` and `delivery_` prefixes. Secrets are fictional: regular list, create, update, and delete responses omit them; `rotate_webhook_secret` returns the replacement mock secret.
+## IDs, Secrets, and Delivery History
 
-Deleting a webhook does not remove its existing delivery history. A retained delivery for a deleted webhook cannot be redelivered because its webhook no longer exists.
+The two seeded webhook IDs are fixed (`wh_mock_001` and `wh_mock_002`). Newly created webhook IDs use `wh_mock_` plus a UUID generated with Node.js `randomUUID()`. Delivery IDs use `delivery_` plus a UUID. Newly generated mock secrets also use UUIDs.
 
-## Requirements
+Secrets are fictional. `list_webhooks`, `create_webhook`, `update_webhook`, and `delete_webhook` responses omit them; `rotate_webhook_secret` returns the replacement secret. The server does not provide production secret storage or authentication.
 
-- Node.js
-- npm
+Deleting a webhook leaves its existing delivery records in history. Those records cannot be redelivered after their webhook has been deleted. Redelivery also fails when the webhook is disabled or no longer subscribed to the event in the original delivery.
 
-The project does not declare a specific Node.js version in `package.json`.
+## Requirements and Installation
 
-## Getting Started
+- Node.js 20 or later and npm. The installed MCP Server SDK declares Node.js `>=20`.
 
-Install the dependencies from the repository root:
+From the repository root, install the locked dependencies:
 
 ```powershell
 npm install
 ```
 
-Start the MCP server:
+## Run and Connect an MCP Client
+
+The server communicates over stdio. Configure an MCP client that supports launching a local stdio server with:
+
+- **Command:** `npm`
+- **Arguments:** `start`
+- **Working directory:** the repository root
+
+For example, enter those values in the client's local-server configuration or use the equivalent fields in its JSON configuration. Client configuration schemas vary. The project does not include MCP Inspector as a dependency; an Inspector or another MCP client can be used if installed separately and configured to launch this command from the repository root.
+
+To start it manually from a PowerShell terminal at the repository root:
 
 ```powershell
 npm start
 ```
 
-The server runs over stdio. Connect to it from an MCP-compatible client or development tool; starting it in a terminal alone does not provide a graphical interface.
+The process then waits for MCP protocol messages on stdio; starting it in a terminal does not open a graphical interface.
 
 ## Tests and Type Checking
 
-Run the automated MCP stdio integration test:
+Run the automated tests:
 
 ```powershell
 npm test
 ```
 
-The test runner uses Node's built-in `node:test` and the existing `tsx` package. The integration test starts the server as a child process and exercises its registered tools without making external requests.
+The suite uses Node's built-in `node:test` runner and starts local child processes. It currently has **6 independently named top-level test cases** covering malformed stdout and cleanup, tool registration and initial secret redaction, webhook creation/update/deletion and validation, secret rotation, delivery and redelivery behavior, and webhook/delivery-history limits. Tests use only fictional local data and make no external network calls.
 
-Run the TypeScript check:
+Run the TypeScript type check:
 
 ```powershell
 npx tsc --noEmit
 ```
 
-`tsconfig.json` enables strict checking, uses the `NodeNext` module settings, and includes TypeScript files under `src/`. There is no separate build script; `npm start` runs `src/index.ts` with `tsx`.
+`tsconfig.json` enables strict checking and includes `src/**/*.ts`. There is no build script; `npm start` runs `src/index.ts` directly with `tsx`.
 
 ## Technology
 
 - TypeScript and Node.js
-- MCP Server SDK (`@modelcontextprotocol/server`)
+- `@modelcontextprotocol/server` for the MCP server and stdio transport
 - Zod for tool input validation
-- `tsx` for running TypeScript
+- `tsx` to run the TypeScript source
 - Node's built-in test runner for integration tests
 
 ## Project Structure
@@ -122,19 +129,17 @@ npx tsc --noEmit
 │   └── index.ts
 ├── test/
 │   └── server.test.js
+├── .gitignore
 ├── package.json
 ├── package-lock.json
-├── tsconfig.json
-└── README.md
+├── README.md
+└── tsconfig.json
 ```
 
 ## Possible Future Improvements
 
-Future work may extend this local practice server with:
+- Persist mock data between server runs.
+- Add more simulated delivery outcomes and failure modes.
+- Add filtering or searching for webhook and delivery lists.
 
-- Filtering and searching the mock webhook and delivery lists
-- More simulated delivery outcomes and error cases
-- Additional focused tests for tool validation and edge cases
-- Examples for connecting an MCP-compatible client
-
-These are ideas, not implemented capabilities. The project remains a local mock server: it does not deliver real webhooks, use a database, or provide production authentication.
+These are possible extensions, not implemented capabilities. The server remains local and mock-only; it does not deliver real webhooks or provide a database or production authentication.
