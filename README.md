@@ -95,6 +95,12 @@ npm start
 
 The process then waits for MCP protocol messages on stdio; starting it in a terminal does not open a graphical interface.
 
+## Demo Video
+
+This two-minute demonstration shows the local MCP server running through MCP Inspector, including webhook listing, successful event delivery, and error handling.
+
+[Watch the project demonstration](https://drive.google.com/file/d/1lTzKnrf2ok12EM6Fk57ewrhTATC9mc87/view?usp=sharing)
+
 ## Tests and Type Checking
 
 Run the automated tests:
