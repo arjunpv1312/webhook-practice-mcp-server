@@ -6,20 +6,35 @@ import test from "node:test";
 
 class RpcError extends Error {}
 
-function startServer() {
-  const child = spawn(process.execPath, ["--import", "tsx", "src\\index.ts"], {
+function startServer(args = ["--import", "tsx", "src\\index.ts"]) {
+  const child = spawn(process.execPath, args, {
     stdio: ["pipe", "pipe", "pipe"]
   });
   const lines = createInterface({ input: child.stdout });
   const pending = new Map();
   const stderr = [];
   let nextId = 1;
+  let stdoutError;
   const exitPromise = once(child, "exit");
 
   child.stderr.on("data", (chunk) => stderr.push(chunk.toString()));
 
   lines.on("line", (line) => {
-    const message = JSON.parse(line);
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch (error) {
+      stdoutError = new Error(
+        `Invalid JSON from MCP server stdout: ${error.message}`
+      );
+      for (const request of pending.values()) {
+        clearTimeout(request.timer);
+        request.reject(stdoutError);
+      }
+      pending.clear();
+      return;
+    }
+
     if (message.id === undefined || !pending.has(message.id)) {
       return;
     }
@@ -55,6 +70,10 @@ function startServer() {
   });
 
   function request(method, params) {
+    if (stdoutError) {
+      return Promise.reject(stdoutError);
+    }
+
     const id = nextId++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -97,6 +116,19 @@ function startServer() {
     close
   };
 }
+
+test("malformed server stdout rejects requests and permits cleanup", async () => {
+  const client = startServer([
+    "-e",
+    'process.stdout.write("not-json\\n"); process.stdin.resume();'
+  ]);
+
+  try {
+    await assert.rejects(client.initialize(), /Invalid JSON from MCP server stdout/);
+  } finally {
+    await client.close();
+  }
+});
 
 function parseToolResult(result) {
   assert.notEqual(result.isError, true, JSON.stringify(result.content));
