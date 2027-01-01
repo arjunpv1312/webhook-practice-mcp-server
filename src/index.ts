@@ -14,7 +14,13 @@ const MAX_ID_LENGTH = 64;
 const webhookIdSchema = z.string().trim().min(1).max(MAX_ID_LENGTH);
 const webhookUrlSchema = z.string().url().max(MAX_URL_LENGTH);
 const eventNameSchema = z.string().trim().min(1).max(MAX_EVENT_NAME_LENGTH);
-const eventsSchema = z.array(eventNameSchema).min(1).max(MAX_EVENTS_PER_WEBHOOK);
+const eventsSchema = z
+  .array(eventNameSchema)
+  .min(1)
+  .max(MAX_EVENTS_PER_WEBHOOK)
+  .refine((events) => new Set(events).size === events.length, {
+    message: "Event names must be unique."
+  });
 
 // Fictional data for local practice only.
 const mockWebhooks = [

@@ -157,6 +157,14 @@ test("webhook tools validate inputs and keep bounded, secret-safe state", async 
       url: "https://example.com/too-many-events",
       events: Array.from({ length: 51 }, (_, index) => `event.${index}`)
     });
+    await assertToolError(client, "create_webhook", {
+      url: "https://example.com/duplicate-events",
+      events: ["run.completed", "run.completed"]
+    });
+    await assertToolError(client, "create_webhook", {
+      url: "https://example.com/trimmed-duplicate-events",
+      events: ["run.completed", " run.completed "]
+    });
     await assertToolError(client, "delete_webhook", { id: "   " });
     await assertToolError(client, "update_webhook", {
       id: "x".repeat(65),
@@ -180,6 +188,18 @@ test("webhook tools validate inputs and keep bounded, secret-safe state", async 
     assert.notEqual(first.id, second.id);
     assert.ok(!("secret" in first));
     assert.ok(!("secret" in second));
+    await assertToolError(client, "update_webhook", {
+      id: first.id,
+      events: ["test.completed", "test.completed"]
+    });
+    await assertToolError(client, "update_webhook", {
+      id: first.id,
+      events: ["test.completed", " test.completed "]
+    });
+    const unchangedFirst = parseToolResult(
+      await client.callTool("list_webhooks")
+    ).find((webhook) => webhook.id === first.id);
+    assert.deepEqual(unchangedFirst.events, ["test.completed"]);
 
     const firstInitialRotation = parseToolResult(
       await client.callTool("rotate_webhook_secret", { id: first.id })
@@ -246,6 +266,50 @@ test("webhook tools validate inputs and keep bounded, secret-safe state", async 
     assert.deepEqual(
       firstWebhookDeliveries.map((delivery) => delivery.id).sort(),
       [sent.id, redelivery.newDelivery.id].sort()
+    );
+
+    const retryWebhook = parseToolResult(
+      await client.callTool("create_webhook", {
+        url: "https://example.com/retry-after-unsubscribe",
+        events: ["retry.original"]
+      })
+    );
+    const retryDelivery = parseToolResult(
+      await client.callTool("send_test_event", {
+        id: retryWebhook.id,
+        event: "retry.original"
+      })
+    );
+    parseToolResult(
+      await client.callTool("update_webhook", {
+        id: retryWebhook.id,
+        events: ["retry.current"]
+      })
+    );
+
+    const deliveriesBeforeRejectedRedelivery = parseToolResult(
+      await client.callTool("list_deliveries", {
+        webhookId: retryWebhook.id
+      })
+    );
+    const rejectedRedelivery = await client.callTool("redeliver", {
+      deliveryId: retryDelivery.id
+    });
+    assert.equal(rejectedRedelivery.isError, true);
+    assert.match(
+      rejectedRedelivery.content
+        .map((item) => item.text ?? "")
+        .join(" "),
+      /Webhook is not subscribed to event: retry\.original/
+    );
+    const deliveriesAfterRejectedRedelivery = parseToolResult(
+      await client.callTool("list_deliveries", {
+        webhookId: retryWebhook.id
+      })
+    );
+    assert.deepEqual(
+      deliveriesAfterRejectedRedelivery.map((delivery) => delivery.id),
+      deliveriesBeforeRejectedRedelivery.map((delivery) => delivery.id)
     );
 
     const deleted = parseToolResult(
